@@ -59,16 +59,7 @@ function safeMoney(value: unknown): number {
 }
 
 const PAYMENT_METHODS = [
-  { value: 'qris', label: 'QRIS (E-Wallet & M-Banking)' },
-  { value: 'payment_link', label: 'Pilih metode di halaman Pakasir' },
-  { value: 'bri_va', label: 'BRI Virtual Account' },
-  { value: 'bni_va', label: 'BNI Virtual Account' },
-  { value: 'cimb_niaga_va', label: 'CIMB Niaga Virtual Account' },
-  { value: 'permata_va', label: 'Permata Virtual Account' },
-  { value: 'maybank_va', label: 'Maybank Virtual Account' },
-  { value: 'bnc_va', label: 'Bank Neo Commerce Virtual Account' },
-  { value: 'artha_graha_va', label: 'Artha Graha Virtual Account' },
-  { value: 'sampoerna_va', label: 'Sahabat Sampoerna Virtual Account' },
+  { value: 'qris', label: 'QRIS DANA (E-Wallet & M-Banking)' },
 ] as const;
 
 function paymentLimits(method: string) {
@@ -86,16 +77,8 @@ function validPaymentUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   try {
     const url = new URL(value, window.location.origin);
-    const internal = url.origin === window.location.origin && url.pathname === '/payment' && !!url.searchParams.get('order_id');
-    const gateway = url.protocol === 'https:' && url.hostname === 'app.pakasir.com' &&
-      !url.port && !url.username && !url.password && /^\/pay-v2\/[^/]+$/.test(url.pathname);
-    // Canonical www/non-www memakai origin yang sedang dibuka.
-    const canonical = ['senyumsantri.or.id', 'www.senyumsantri.or.id'].includes(window.location.hostname) &&
-      ['senyumsantri.or.id', 'www.senyumsantri.or.id'].includes(url.hostname) &&
-      url.protocol === 'https:' && !url.port && !url.username && !url.password &&
-      url.pathname === '/payment' && !!url.searchParams.get('order_id');
-    if (canonical) return `${window.location.origin}${url.pathname}${url.search}`;
-    return internal || gateway ? url.toString() : null;
+    return url.origin === window.location.origin && /^\/pay-qris\/DANA-[a-f0-9-]+$/.test(url.pathname)
+      ? url.toString() : null;
   } catch { return null; }
 }
 
@@ -1211,7 +1194,7 @@ export default function CampaignDetailClient({
           : typeof json?.message === 'string' ? json.message
           : `Server belum berhasil membuat pembayaran (HTTP ${response.status}).`;
         const invoice = typeof json?.orderId === 'string' ? `\nNo. pesanan: ${json.orderId}` : '';
-        const uncertain = json?.txnId || json?.code === 'PAKASIR_CONNECTION_FAILED';
+        const uncertain = false;
         throw new Error(`${message}${invoice}${uncertain ? '\nJika sudah membayar, jangan membayar ulang. Hubungi admin dengan nomor pesanan tersebut.' : ''}`);
       }
       const paymentUrl = validPaymentUrl(json.paymentUrl);
@@ -1221,7 +1204,7 @@ export default function CampaignDetailClient({
     } catch (error: unknown) {
       const timeout = error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name);
       setCheckoutError(timeout
-        ? 'Waktu tunggu habis. Pesanan mungkin sudah dibuat. Periksa Pakasir atau hubungi admin sebelum mencoba kembali.'
+        ? 'Waktu tunggu habis. Pesanan mungkin sudah dibuat. Muat ulang halaman atau hubungi admin sebelum mencoba kembali.'
         : error instanceof TypeError
           ? 'Koneksi terputus. Pesanan mungkin sudah dibuat; periksa pembayaran atau hubungi admin sebelum mencoba kembali.'
           : error instanceof Error ? error.message : 'Pembayaran belum dapat diproses.');
