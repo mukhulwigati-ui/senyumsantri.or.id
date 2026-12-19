@@ -1,133 +1,77 @@
-// app/pay-qris/[orderId]/page.tsx
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { createClient } from '@sanity/client';
 
-const sanityFetchClient = createClient({
-  projectId: 'jmgc1ejr',
-  dataset: 'production',
-  useCdn: false,
-  apiVersion: '2024-01-01',
-});
-
+type Details={orderId:string;title:string;amount:number;donorName:string;confirmationStatus:string};
 export default function PayQrisPage() {
-  const params = useParams();
-  const orderId = params?.orderId as string;
-
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [transaction, setTransaction] = useState<any>(null);
-
-  useEffect(() => {
-    if (!orderId) return;
-
-    const fetchTransactionDetails = async () => {
-      try {
-        const query = `*[_type == "donationTransaction" && orderId == $orderId][0]`;
-        const data = await sanityFetchClient.fetch(query, { orderId });
-
-        if (!data) {
-          setError('Detail transaksi tidak ditemukan.');
-        } else {
-          setTransaction(data);
-        }
-      } catch (err: any) {
-        console.error('Fetch error:', err);
-        setError('Gagal memuat data transaksi.');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchTransactionDetails();
-  }, [orderId]);
-
-  if (loading) {
-    return (
-      <div style={{ textAlign: 'center', padding: '50px', fontFamily: 'sans-serif', color: '#6b7280' }}>
-        {/* 🚀 FIXED: Typo 'fontWith' diubah menjadi properti valid 'fontWeight' */}
-        <p style={{ fontSize: '14px', fontWeight: 600 }}>Menyiapkan halaman pembayaran...</p>
-      </div>
-    );
+  const params=useParams();
+  const orderId=typeof params?.orderId==='string'?params.orderId:'';
+  const [details,setDetails]=useState<Details|null>(null);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [imageReady,setImageReady]=useState(false);
+  const [imageError,setImageError]=useState(false);
+  const lock=useRef(false);
+  const isDana=/^DANA-[a-f0-9-]{36}$/.test(orderId);
+  useEffect(()=>{
+    if(!isDana){setLoading(false); return;}
+    const ac=new AbortController();
+    fetch('/api/checkout?order_id='+encodeURIComponent(orderId),{cache:'no-store',signal:ac.signal})
+      .then(async r=>{const json=await r.json();if(!r.ok||!json.success)throw new Error(json.error||'Pesanan tidak ditemukan.');setDetails(json);})
+      .catch(e=>{if(!ac.signal.aborted)setError(e instanceof Error?e.message:'Gagal memuat pesanan.');})
+      .finally(()=>{if(!ac.signal.aborted)setLoading(false);});
+    return ()=>ac.abort();
+  },[isDana,orderId]);
+  async function confirm() {
+    if(lock.current||!details||!imageReady) return;
+    lock.current=true;setBusy(true);setError('');
+    try {
+      const r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'confirm',orderId}),cache:'no-store',signal:AbortSignal.timeout(45000)});
+      const json=await r.json();
+      if(json.confirmationStatus) setDetails(d=>d?{...d,confirmationStatus:json.confirmationStatus}:null);
+      if(!r.ok||!json.success) setError(json.error||'Konfirmasi belum berhasil.');
+    } catch {
+      setDetails(d=>d?{...d,confirmationStatus:'unknown'}:null);
+      setError('Status pengiriman belum diketahui. Hubungi admin dengan ID pesanan; jangan transfer ulang.');
+    } finally { lock.current=false;setBusy(false); }
   }
-
-  if (error || !transaction) {
-    return (
-      <div style={{ textAlign: 'center', padding: '50px', fontFamily: 'sans-serif', color: '#ef4444' }}>
-        <p style={{ fontSize: '14px', fontWeight: 600 }}>⚠️ {error || 'Terjadi kesalahan sistem.'}</p>
-      </div>
-    );
-  }
-
-  // Fungsi mengirim pesan konfirmasi rapi ke WA Admin
-  const handleWhatsAppConfirm = () => {
-    const messageText = `Assalamu'alaikum Admin, saya ingin konfirmasi donasi.\n\n*Detail Transaksi*:\n• Nama: ${transaction.donorName}\n• Order ID: ${transaction.orderId}\n• Nominal + Kode Unik: *Rp ${transaction.totalAmount.toLocaleString('id-ID')}*\n\nSaya sudah melakukan transfer via QRIS, mohon divalidasi ya Admin. Terima kasih.`;
-    window.open(`https://wa.me/6282230076051?text=${encodeURIComponent(messageText)}`, '_blank');
-  };
-
+  const sent=details?.confirmationStatus==='sent';
+  const uncertain=['sending','unknown'].includes(details?.confirmationStatus||'');
   return (
-    <div style={{ maxWidth: '440px', margin: '40px auto', padding: '24px', fontFamily: 'sans-serif', textAlign: 'center', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.1)', borderRadius: '16px', background: '#ffffff', border: '1px solid #f3f4f6' }}>
-      
-      {/* Header */}
-      <div style={{ background: '#e6f7f0', padding: '16px', borderRadius: '12px', marginBottom: '20px' }}>
-        <h2 style={{ margin: 0, fontSize: '15px', color: '#10b981', fontWeight: 800, letterSpacing: '0.3px' }}>
-          YAYASAN GENERASI INDONESIA MENGAJI
-        </h2>
-        <p style={{ margin: '4px 0 0 0', fontSize: '10px', color: '#047857', fontWeight: 600 }}>
-          DONASI METODE QRIS
-        </p>
-      </div>
-
-      <p style={{ fontSize: '13px', color: '#4b5563', marginBottom: '16px', fontWeight: 500 }}>
-        Silakan screenshot/pindai QRIS Resmi Yayasan di bawah ini:
-      </p>
-
-      {/* Tampilan Gambar Asli QRIS.jpeg */}
-      <img
-        src="/images/QRIS.jpeg"
-        alt="QRIS Resmi Yayasan"
-        style={{ width: '260px', height: 'auto', margin: '0 auto 20px auto', display: 'block', borderRadius: '12px', border: '1px solid #e5e7eb', padding: '4px', background: '#fff' }}
-        onError={(e) => {
-          e.currentTarget.src = "https://via.placeholder.com/260?text=KODE+QRIS+UTAMA";
-        }}
-      />
-
-      {/* Informasi Nominal */}
-      <div style={{ margin: '20px 0', borderTop: '2px dashed #e5e7eb', borderBottom: '2px dashed #e5e7eb', padding: '16px 0' }}>
-        <p style={{ margin: 0, fontSize: '11px', color: '#6b7280', fontWeight: 600, letterSpacing: '0.5px' }}>
-          TOTAL NOMINAL WAJIB TRANSFER
-        </p>
-        
-        <h1 style={{ margin: '6px 0', fontSize: '32px', fontWeight: 800, color: '#111827' }}>
-          Rp {transaction.totalAmount.toLocaleString('id-ID')}
-        </h1>
-        
-        <div style={{ margin: '8px 0 0 0', fontSize: '11px', color: '#b91c1c', background: '#fef2f2', padding: '10px', borderRadius: '8px', border: '1px solid #fecaca', textAlign: 'left', lineHeight: '1.4' }}>
-          <strong>⚠️ PENTING:</strong> Mohon transfer <strong>TEPAT</strong> sampai 3 angka terakhir <strong>({transaction.uniqueCode})</strong> agar pencatatan keuangan internal yayasan rapi dan tidak tertukar.
-        </div>
-      </div>
-
-      {/* Meta Transaksi */}
-      <div style={{ fontSize: '11px', color: '#6b7280', marginBottom: '20px', textAlign: 'left', background: '#f9fafb', padding: '12px', borderRadius: '8px', border: '1px solid #f3f4f6' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-          <span>ID Transaksi:</span>
-          <strong style={{ color: '#374151' }}>{transaction.orderId}</strong>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <span>Donatur:</span>
-          <strong style={{ color: '#374151' }}>{transaction.donorName}</strong>
-        </div>
-      </div>
-
-      {/* Tombol Konfirmasi Utama */}
-      <button
-        onClick={handleWhatsAppConfirm}
-        style={{ width: '100%', background: '#25d366', color: '#ffffff', border: 'none', padding: '14px', fontSize: '14px', fontWeight: 'bold', borderRadius: '10px', cursor: 'pointer', boxShadow: '0 4px 10px rgba(37, 211, 102, 0.2)', transition: 'all 0.2s' }}
-      >
-        💬 Sudah Transfer? Konfirmasi ke WhatsApp
-      </button>
-    </div>
+    <main className="min-h-screen bg-emerald-50/60 px-4 py-8 sm:py-12">
+      <section className="mx-auto max-w-md rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm sm:p-7">
+        <header className="mb-6 text-center">
+          <p className="text-sm font-semibold text-emerald-700">Senyum Santri · Pondok Matan Darussalam</p>
+          <h1 className="mt-2 text-2xl font-bold text-gray-900">Pembayaran QRIS DANA</h1>
+        </header>
+        {!isDana ? <div className="space-y-4 text-sm text-gray-700">
+          <p>Pesanan ini bukan pesanan QRIS DANA baru. Untuk transaksi sebelumnya, buka halaman pembayaran lama.</p>
+          <a href={'/payment?order_id='+encodeURIComponent(orderId)} className="block rounded-lg bg-emerald-700 p-3 text-center font-bold text-white">Lihat pembayaran sebelumnya</a>
+        </div> : loading ? <p className="py-8 text-center text-gray-600">Menyiapkan QRIS…</p> : !details ?
+          <div role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-800">{error}<p className="mt-2 break-all text-xs">ID pesanan: {orderId}</p></div> :
+          <div className="space-y-4">
+            <div className="rounded-xl bg-emerald-50 p-4 text-center">
+              <p className="text-sm text-emerald-900">{details.title}</p>
+              <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-emerald-800">Nominal donasi</p>
+              <p className="text-3xl font-bold tabular-nums text-emerald-900">Rp {details.amount.toLocaleString('id-ID')}</p>
+            </div>
+            <p className="text-center text-sm leading-relaxed text-gray-600">Pindai QRIS melalui DANA atau aplikasi perbankan dan dompet digital yang mendukung QRIS. Masukkan nominal sesuai di atas. Periksa nama merchant sebelum membayar.</p>
+            {/* Gambar merchant asli; gunakan ukuran penuh tanpa memotong kode. */}
+            <img src="/images/qris-matan.jpeg" alt="QRIS resmi Pondok Matan Darussalam" className="mx-auto block h-auto w-full max-w-[320px] rounded-lg border border-gray-100" onLoad={()=>setImageReady(true)} onError={()=>{setImageError(true);setImageReady(false);}} />
+            {imageError&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">Gambar QRIS belum dapat dimuat. Jangan membayar melalui kode lain.</p>}
+            {imageReady&&<a href="/images/qris-matan.jpeg" download="QRIS-Pondok-Matan.jpeg" className="block text-center text-sm font-semibold text-emerald-700 underline">Simpan gambar QRIS</a>}
+            {sent ? <div role="status" className="rounded-xl bg-emerald-50 p-4 text-center text-emerald-900"><p className="font-bold">Konfirmasi diterima</p><p className="mt-1 text-sm">Pesan telah diajukan ke WhatsApp admin. Admin akan memverifikasi pembayaran. Jangan transfer ulang.</p></div> : uncertain ? <div role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Konfirmasi sedang diproses atau statusnya belum diketahui. Hubungi admin dengan ID pesanan, jangan transfer ulang.</div> :
+              <>
+                <p className="text-center text-xs leading-relaxed text-gray-600">Setelah berhasil membayar, klik tombol di bawah. Nama, nomor WhatsApp, program, dan nominal akan dikirim ke admin untuk verifikasi.</p>
+                <button type="button" onClick={confirm} disabled={busy||!imageReady} className="w-full rounded-xl bg-emerald-700 px-4 py-4 text-center font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">{busy?'Mengirim konfirmasi…':'Konfirmasi Pembayaran'}</button>
+              </>}
+            {error&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+            <div className="break-words rounded-lg border border-gray-100 bg-gray-50 p-3 text-xs text-gray-600"><p>Donatur: {details.donorName}</p><p className="mt-1 break-all">ID pesanan: {details.orderId}</p><p className="mt-1">Status pembayaran: menunggu verifikasi admin</p></div>
+          </div>}
+      </section>
+    </main>
   );
 }
