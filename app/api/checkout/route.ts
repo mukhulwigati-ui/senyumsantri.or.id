@@ -1,322 +1,158 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@sanity/client';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes, createHmac, createCipheriv, createDecipheriv } from 'node:crypto';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const SITE_NAME = 'Pondok Matan Darussalam';
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://senyumsantri.or.id';
-const PROJECT = process.env.PAKASIR_PROJECT_SLUG?.trim() || '';
-const API_KEY = process.env.PAKASIR_API_KEY?.trim() || '';
-const WRITE_TOKEN = process.env.SANITY_API_WRITE_TOKEN?.trim() || '';
-const client = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID?.trim() || 'lsnco71s',
-  dataset: process.env.NEXT_PUBLIC_SANITY_DATASET?.trim() || 'production',
-  useCdn: false,
-  apiVersion: '2026-09-30',
-  token: WRITE_TOKEN || undefined,
-  timeout: 15000,
-  maxRetries: 0,
-});
-
-const METHODS = ['payment_link', 'qris', 'bri_va', 'bni_va', 'cimb_niaga_va',
-  'permata_va', 'maybank_va', 'bnc_va', 'artha_graha_va', 'sampoerna_va'] as const;
-type PaymentMethod = (typeof METHODS)[number];
-type JsonObject = Record<string, unknown>;
-
-function object(value: unknown): value is JsonObject {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
+const ADMIN = '6285555555124';
+const SITE = 'https://senyumsantri.or.id';
+const TTL = 60 * 60 * 24 * 2;
+const orderPattern = /^DANA-[a-f0-9-]{36}$/;
+type Data = { orderId: string; slug: string; title: string; amount: number; donorName: string; donorPhone: string; fundraiserPhone: string; expires: number };
+type Transaction = {_id: string; _rev: string; status?: string; confirmationStatus?: string; confirmationAttempts?: number; amount?: number; slug?: string};
+function secrets() {
+  const fonnte = process.env.FONNTE_TOKEN?.trim();
+  const token = process.env.SANITY_API_WRITE_TOKEN?.trim();
+  if (!fonnte || !token) throw new Error('Missing payment configuration');
+  const key = createHmac('sha256', fonnte).update('senyumsantri-dana-confirmation-v1').digest();
+  const db = createClient({ projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID?.trim() || 'lsnco71s',
+    dataset: process.env.NEXT_PUBLIC_SANITY_DATASET?.trim() || 'production',
+    apiVersion: '2026-09-30', useCdn: false, token, timeout: 12000, maxRetries: 0 });
+  return {fonnte, key, db};
 }
-function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
+function reply(data: object, status = 200) {
+  return NextResponse.json(data, {status, headers: {'Cache-Control':'no-store'}});
 }
-function firstText(...values: unknown[]): string {
-  return values.map(text).find(Boolean) || '';
+const fail = (error: string, status = 400, extra: object = {}) => reply({success:false,error,...extra},status);
+function clean(input: unknown, limit: number) {
+  return typeof input === 'string' ? input.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,limit) : '';
 }
-function fail(error: string, status = 400) {
-  return NextResponse.json({ success: false, error }, {
-    status, headers: { 'Cache-Control': 'no-store' },
-  });
+function phone(input: unknown) {
+  if (typeof input !== 'string' || !/^[+\d\s().-]+$/.test(input)) return '';
+  let p = input.replace(/\D/g,'');
+  if (p.startsWith('0')) p='62'+p.slice(1);
+  return /^\d{9,15}$/.test(p) ? p : '';
 }
-
-// Terima integer, angka polos, atau format ribuan Indonesia (24.000).
-// Jangan menghapus semua karakter: -24000/24000.50/1e6 harus ditolak.
-function parseAmount(value: unknown): number | null {
-  if (typeof value === 'number') {
-    return Number.isSafeInteger(value) && value > 0 ? value : null;
-  }
-  if (typeof value !== 'string') return null;
-  const input = value.trim().replace(/^Rp\s*/i, '');
-  if (!/^\d+$/.test(input) && !/^\d{1,3}(?:\.\d{3})+$/.test(input)) return null;
-  const amount = Number(input.replace(/\./g, ''));
-  return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+function seal(data: Data, key: Buffer) {
+  const iv = randomBytes(12); const cipher = createCipheriv('aes-256-gcm',key,iv);
+  const bytes = Buffer.concat([cipher.update(JSON.stringify(data),'utf8'),cipher.final()]);
+  return Buffer.concat([iv,cipher.getAuthTag(),bytes]).toString('base64url');
 }
-function money(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
-function sheetText(value: string): string {
-  return /^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value;
-}
-
-type Stage = 'config' | 'input' | 'sanity_create' | 'pakasir_request' |
-  'pakasir_response' | 'sanity_txn_id' | 'payment_validation' | 'payment_url' | 'sanity_finalize';
-
-class CheckoutError extends Error {
-  code: string;
-  constructor(code: string, message: string) { super(message); this.code = code; this.name = 'CheckoutError'; }
-}
-
-function errorStatus(error: unknown): number | null {
-  if (!object(error)) return null;
-  if (typeof error.statusCode === 'number') return error.statusCode;
-  if (typeof error.status === 'number') return error.status;
-  if (object(error.response) && typeof error.response.statusCode === 'number') return error.response.statusCode;
-  return null;
-}
-
-function diagnosis(stage: Stage, error: unknown): { code: string; message: string; status: number } {
-  if (error instanceof CheckoutError) return { code: error.code, message: error.message, status: 502 };
-  const status = errorStatus(error);
-  if (stage.startsWith('sanity_')) {
-    const action = stage === 'sanity_create' ? 'menyimpan pesanan awal' : 'menyimpan data pembayaran';
-    if (status === 401 || status === 403) return {
-      code: 'SANITY_WRITE_DENIED', status: 500,
-      message: `Sanity menolak akses saat ${action}. Periksa SANITY_API_WRITE_TOKEN dan izin Editor pada project/dataset yang dipakai.`,
-    };
-    return { code: stage.toUpperCase(), status: 503,
-      message: `Gagal ${action} ke Sanity${status ? ` (HTTP ${status})` : ''}. Periksa koneksi dan konfigurasi Sanity.` };
-  }
-  if (stage === 'pakasir_request') return { code: 'PAKASIR_CONNECTION_FAILED', status: 502,
-    message: 'Koneksi ke Pakasir gagal atau melewati batas waktu. Pesanan belum terkonfirmasi; hubungi admin dengan nomor pesanan ini.' };
-  if (stage === 'pakasir_response') return { code: 'PAKASIR_INVALID_RESPONSE', status: 502,
-    message: 'Pakasir mengembalikan respons yang tidak dapat dibaca sebagai JSON transaksi v2.' };
-  if (stage === 'config' || stage === 'payment_url') return { code: 'INVALID_SITE_OR_PAYMENT_URL', status: 500,
-    message: 'URL situs atau URL pembayaran tidak valid. Periksa NEXT_PUBLIC_SITE_URL dan respons payment_link.' };
-  return { code: 'CHECKOUT_FAILED', status: 500, message: `Checkout gagal pada tahap ${stage}. Hubungi admin dengan nomor pesanan ini.` };
-}
-
-// Hanya log metadata diagnosis; jangan log token, body donatur, atau QR/VA.
-function logFailure(stage: Stage, error: unknown, orderId: string, code: string) {
-  console.error(`[${SITE_NAME}] Checkout gagal`, {
-    stage, code, orderId: orderId || null, httpStatus: errorStatus(error),
-    errorName: error instanceof Error ? error.name : 'UnknownError',
-  });
-}
-
-export async function POST(request: Request) {
-  let documentId = '';
-  let orderId = '';
-  let gatewayConfirmed = false;
-  let gatewayRequested = false;
-  let stage: Stage = 'config';
-  let knownTxnId = '';
-  let localCreated = false;
+function unseal(request: NextRequest, id: string, key: Buffer): Data | null {
+  if (!orderPattern.test(id)) return null;
   try {
-    if (!WRITE_TOKEN || !PROJECT || !API_KEY) {
-      console.error(`[${SITE_NAME}] Konfigurasi server belum lengkap.`);
-      const missing = [!WRITE_TOKEN && 'SANITY_API_WRITE_TOKEN', !PROJECT && 'PAKASIR_PROJECT_SLUG', !API_KEY && 'PAKASIR_API_KEY'].filter(Boolean);
-      return fail(`Konfigurasi server belum lengkap: ${missing.join(', ')}. Isi di Vercel lalu redeploy.`, 500);
-    }
-    const site = new URL(SITE_URL);
-    if (!['https:', 'http:'].includes(site.protocol)) return fail('URL situs tidak valid.', 500);
-
-    stage = 'input';
-    const body: unknown = await request.json().catch(() => null);
-    if (!object(body)) return fail('Format data transaksi tidak valid.');
-    const slug = text(body.slug);
-    const donorName = firstText(body.donorName, body.name) || 'Hamba Allah';
-    const donorPhone = firstText(body.donorPhone, body.phone, body.whatsapp);
-    const fundraiserPhone = firstText(body.fundraiserPhone, body.referral);
-    if (!slug || slug.length > 200 || donorName.length > 150 ||
-        donorPhone.length > 40 || fundraiserPhone.length > 40) {
-      return fail('Data program atau donatur tidak valid.');
-    }
-    const methodInput = body.paymentMethod === undefined
-      ? 'qris' : text(body.paymentMethod).toLowerCase();
-    if (!METHODS.includes(methodInput as PaymentMethod)) return fail('Metode pembayaran tidak tersedia.');
-    const method = methodInput as PaymentMethod;
-    const amount = parseAmount(body.amount ?? body.nominal);
-    if (amount === null) return fail('Nominal harus berupa bilangan bulat rupiah yang valid.');
-    const minimum = method === 'qris' || method === 'payment_link' ? 500 : 10000;
-    const maximum = method === 'qris' ? 10000000 : 50000000;
-    const format = (n: number) => new Intl.NumberFormat('id-ID').format(n);
-    if (amount < minimum || amount > maximum) {
-      return fail(`Nominal ${method.toUpperCase()} harus antara Rp ${format(minimum)} dan Rp ${format(maximum)}.`);
-    }
-    if (body.qrisOnly !== undefined && typeof body.qrisOnly !== 'boolean') {
-      return fail('qrisOnly harus bernilai true atau false.');
-    }
-    if (method === 'payment_link' && body.qrisOnly === true && amount > 10000000) {
-      return fail('Maksimal pembayaran QRIS adalah Rp 10.000.000.');
-    }
-
-    const upperSlug = slug.toUpperCase();
-    const prefix = ['ASRAMA', 'SANTRI', 'TAHFIDZ', 'WAKAF', 'ZAKAT']
-      .find((value) => upperSlug.includes(value)) || 'MATAN';
-    orderId = `INV-${prefix}-${Date.now()}-${randomUUID().replace(/-/g, '').slice(0, 12)}`;
-    documentId = `donationTransaction.${orderId}`;
-    const createdAt = new Date().toISOString();
-    const createdAtWib = new Date(createdAt).toLocaleString('id-ID', {
-      timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'medium',
+    const token = request.cookies.get('ss_'+id)?.value;
+    if (!token || token.length > 3800) return null;
+    const buf=Buffer.from(token,'base64url');
+    const decipher=createDecipheriv('aes-256-gcm',key,buf.subarray(0,12));
+    decipher.setAuthTag(buf.subarray(12,28));
+    const data=JSON.parse(Buffer.concat([decipher.update(buf.subarray(28)),decipher.final()]).toString('utf8')) as Data;
+    return data.orderId===id && data.expires>Date.now() ? data : null;
+  } catch { return null; }
+}
+function validOrigin(request: NextRequest) {
+  const origin = request.headers.get('origin');
+  return request.headers.get('content-type')?.toLowerCase().startsWith('application/json') &&
+    (!origin || origin === request.nextUrl.origin || origin === SITE || origin === 'https://www.senyumsantri.or.id') &&
+    request.headers.get('sec-fetch-site') !== 'cross-site';
+}
+async function limit(db: ReturnType<typeof createClient>, key: Buffer, ip: string, action: 'confirm'|'order') {
+  const bucket = Math.floor(Date.now()/600000);
+  const hash = createHmac('sha256',key).update('limit:'+action+':'+bucket+':'+ip).digest('hex');
+  const id='danaConfirmationLimit.'+hash;
+  await db.createIfNotExists({_id:id,_type:'danaConfirmationLimit',count:0,expiresAt:new Date((bucket+1)*600000).toISOString()});
+  for (let i=0;i<4;i++) {
+    const doc=await db.getDocument(id) as {_id:string;_rev:string;count:number}|undefined;
+    if (!doc || doc.count>=(action==='confirm'?8:12)) return false;
+    try { await db.patch(id).ifRevisionId(doc._rev).inc({count:1}).commit(); return true; }
+    catch { if(i===3) return false; }
+  }
+  return false;
+}
+export async function GET(request: NextRequest) {
+  try {
+    const {key,db}=secrets();
+    const id=request.nextUrl.searchParams.get('order_id') || '';
+    const data=unseal(request,id,key);
+    if (!data) return fail('Sesi pembayaran tidak ditemukan atau sudah berakhir. Jika sudah transfer, hubungi admin dengan nomor pesanan.',404);
+    const doc=await db.getDocument('donationTransaction.'+id) as Transaction|undefined;
+    if (!doc || doc.amount!==data.amount || doc.slug!==data.slug) return fail('Pesanan tidak ditemukan.',404);
+    return reply({success:true,orderId:id,title:data.title,amount:data.amount,donorName:data.donorName,confirmationStatus:doc.confirmationStatus || 'pending'});
+  } catch { return fail('Halaman pembayaran belum dapat dimuat. Silakan hubungi admin.',503); }
+}
+async function confirm(request: NextRequest, id: string) {
+  const {fonnte,key,db}=secrets();
+  const data=unseal(request,id,key);
+  if (!data) return fail('Sesi pembayaran tidak ditemukan atau berakhir. Hubungi admin dengan nomor pesanan.',403);
+  const docId='donationTransaction.'+id;
+  const doc=await db.getDocument(docId) as Transaction|undefined;
+  if (!doc || doc.amount!==data.amount || doc.slug!==data.slug) return fail('Pesanan tidak ditemukan.',404);
+  if (doc.confirmationStatus==='sent') return reply({success:true,confirmationStatus:'sent'});
+  if (doc.confirmationStatus==='sending'||doc.confirmationStatus==='unknown') return fail('Konfirmasi sedang diproses atau status pengiriman belum diketahui. Hubungi admin dengan nomor pesanan; jangan bayar ulang.',409,{confirmationStatus:'unknown'});
+  if ((doc.confirmationAttempts || 0)>=2) return fail('Batas pengiriman tercapai. Hubungi admin dengan nomor pesanan.',429,{confirmationStatus:'unknown'});
+  const ip=request.headers.get('cf-connecting-ip') || 'unknown';
+  if (!(await limit(db,key,ip,'confirm'))) return fail('Terlalu banyak permintaan. Coba lagi dalam beberapa menit.',429);
+  try {
+    await db.patch(docId).ifRevisionId(doc._rev).set({confirmationStatus:'sending',confirmationAttempts:(doc.confirmationAttempts||0)+1}).commit();
+  } catch { return fail('Konfirmasi sedang diproses. Muat ulang halaman untuk memeriksa status.',409,{confirmationStatus:'unknown'}); }
+  const currency=new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(data.amount);
+  const message=[
+    'KONFIRMASI DONASI QRIS DANA — MENUNGGU VERIFIKASI',
+    'Nama: '+data.donorName, 'WhatsApp: '+data.donorPhone,
+    'Program: '+data.title, 'Nominal: '+currency, 'ID pesanan: '+id,
+    ...(data.fundraiserPhone?['Fundraiser: '+data.fundraiserPhone]:[]),
+    'Donatur menekan tombol konfirmasi. Mohon cocokkan dengan mutasi DANA sebelum menyatakan lunas.'
+  ].join('\n');
+  let state='unknown';
+  try {
+    const response=await fetch('https://api.fonnte.com/send',{
+      method:'POST',headers:{Authorization:fonnte,'Content-Type':'application/x-www-form-urlencoded'},
+      body:new URLSearchParams({target:ADMIN,message}),signal:AbortSignal.timeout(15000),cache:'no-store'
     });
-
-    // Catat dahulu agar transaksi gateway selalu mempunyai pasangan lokal.
-    // Status pembayaran tetap pending; creationStatus membedakan proses checkout.
-    stage = 'sanity_create';
-    await client.create({
-      _id: documentId, _type: 'donationTransaction', orderId,
-      pakasirProject: PROJECT, donorName, donorPhone, fundraiserPhone, slug,
-      amount, paymentMethod: method, status: 'pending', gatewayStatus: 'pending',
-      creationStatus: 'creating', createdAt, createdAtWib,
-      siteName: SITE_NAME, siteUrl: site.origin,
-    }, { visibility: 'sync' });
-    localCreated = true;
-    const endpoint = `https://app.pakasir.com/api/v2/create-transaction/${encodeURIComponent(PROJECT)}/${encodeURIComponent(orderId)}`;
-    stage = 'pakasir_request';
-    gatewayRequested = true;
-    const response = await fetch(endpoint, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Api-Key': API_KEY },
-      body: JSON.stringify({ method, amount }), cache: 'no-store',
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok) {
-      const gatewayCode = `PAKASIR_HTTP_${response.status}`;
-      logFailure(stage, { status: response.status }, orderId, gatewayCode);
-      // Jangan biarkan kegagalan patch menutupi error asli dari Pakasir.
-      await client.patch(documentId).set({
-        creationStatus: response.status >= 500 ? 'unknown' : 'rejected',
-        gatewayHttpStatus: response.status, checkoutErrorCode: gatewayCode,
-      }).commit().catch(() => undefined);
-      const message = response.status === 401 || response.status === 403
-        ? 'Pakasir menolak akses. Pastikan PAKASIR_API_KEY berasal dari project yang sama dengan PAKASIR_PROJECT_SLUG, lalu redeploy.'
-        : response.status === 404
-          ? 'Endpoint atau project Pakasir tidak ditemukan. Periksa PAKASIR_PROJECT_SLUG.'
-          : response.status === 429
-            ? 'Batas request Pakasir tercapai (2 request per detik). Tunggu beberapa saat sebelum mencoba lagi.'
-            : `Pakasir menolak pembuatan pembayaran (HTTP ${response.status}). Periksa pengaturan project dan metode pembayaran.`;
-      return NextResponse.json({ success: false, error: message, code: gatewayCode, orderId },
-        { status: response.status === 429 ? 429 : 502, headers: { 'Cache-Control': 'no-store' } });
-    }
-    stage = 'pakasir_response';
-    const data: unknown = await response.json();
-    if (!object(data) || !text(data.txn_id)) throw new CheckoutError('PAKASIR_MISSING_TXN_ID', 'Respons Pakasir v2 tidak menyediakan txn_id.');
-    const txnId = text(data.txn_id);
-    knownTxnId = txnId;
-    // Simpan ID gateway segera, bahkan jika validasi respons selanjutnya gagal.
-    stage = 'sanity_txn_id';
-    await client.patch(documentId).set({ txnId, creationStatus: 'verifying' }).commit();
-    stage = 'payment_validation';
-    if ((data.project !== undefined && data.project !== PROJECT) ||
-        (data.order_id !== undefined && data.order_id !== orderId) ||
-        (data.amount !== undefined && data.amount !== amount) ||
-        (data.payment_method !== undefined && data.payment_method !== method)) {
-      throw new CheckoutError('PAKASIR_IDENTITY_MISMATCH', 'Project, order_id, amount, atau metode dalam respons Pakasir tidak cocok dengan pesanan.');
-    }
-    if (data.is_sandbox !== undefined && typeof data.is_sandbox !== 'boolean') {
-      throw new CheckoutError('PAKASIR_SANDBOX_INVALID', 'Respons is_sandbox dari Pakasir bukan boolean.');
-    }
-    const qrString = text(data.qr_string);
-    const vaNumber = text(data.va_number);
-    let fee: number | null = null;
-    let totalAmount: number | null = null;
-    let expiredAt: string | null = null;
-    let isSandbox: boolean | null = null;
-    if (method !== 'payment_link') {
-      // Identitas telah dibandingkan di atas; validasi setiap field secara terpisah.
-      if (!money(data.fee)) throw new CheckoutError('PAKASIR_FEE_INVALID', 'Respons fee dari Pakasir tidak valid atau tidak tersedia.');
-      if (!money(data.total_payment)) throw new CheckoutError('PAKASIR_TOTAL_INVALID', 'Respons total_payment dari Pakasir tidak valid atau tidak tersedia.');
-      // Gunakan total_payment resmi dari Pakasir. Panduan v2 tidak menjamin
-      // total_payment selalu sama dengan amount + fee.
-      if (data.total_payment <= 0) throw new CheckoutError('PAKASIR_TOTAL_INVALID', 'Total pembayaran Pakasir harus lebih dari nol.');
-      if (data.amount !== amount || data.project !== PROJECT || data.order_id !== orderId || data.payment_method !== method) {
-        throw new CheckoutError('PAKASIR_DETAILS_MISSING', 'Respons QRIS/VA Pakasir tidak menyediakan identitas transaksi lengkap sesuai API v2.');
-      }
-      if (typeof data.is_sandbox !== 'boolean') throw new CheckoutError('PAKASIR_SANDBOX_MISSING', 'Respons QRIS/VA Pakasir tidak menyediakan is_sandbox.');
-      if ((method === 'qris' && !qrString) || (method.endsWith('_va') && !vaNumber)) {
-        throw new CheckoutError('PAKASIR_PAYMENT_DATA_MISSING', 'Pakasir tidak menyediakan qr_string untuk QRIS atau va_number untuk virtual account.');
-      }
-      // Waktu kedaluwarsa bukan bukti pembayaran. Jangan membuat waktu pengganti.
-      const rawExpiry = text(data.expired_at);
-      const parsedExpiry = rawExpiry ? Date.parse(rawExpiry) : NaN;
-      expiredAt = Number.isFinite(parsedExpiry) ? new Date(parsedExpiry).toISOString() : null;
-      if (expiredAt === null) {
-        console.warn(`[${SITE_NAME}] Waktu kedaluwarsa tidak tersedia; order ${orderId}`);
-      }
-      fee = data.fee;
-      totalAmount = data.total_payment;
-      isSandbox = data.is_sandbox;
-    }
-
-    stage = 'payment_url';
-    const returnUrl = new URL('/thank-you', site);
-    returnUrl.searchParams.set('order_id', orderId);
-    // payment_link menggunakan URL resmi dari respons.
-    // QRIS/VA mengembalikan data langsung dan URL pay-v2 seperti pola checkout lama.
-    const payment = method === 'payment_link'
-      ? new URL(text(data.payment_link))
-      : new URL(`https://app.pakasir.com/pay-v2/${encodeURIComponent(txnId)}`);
-    if (payment.protocol !== 'https:' || payment.hostname !== 'app.pakasir.com' ||
-        payment.port || payment.username || payment.password ||
-        payment.pathname !== `/pay-v2/${encodeURIComponent(txnId)}`) {
-      throw new CheckoutError('PAKASIR_URL_INVALID', 'URL pembayaran yang dikembalikan tidak cocok dengan domain atau ID transaksi Pakasir.');
-    }
-    payment.searchParams.set('redirect', returnUrl.toString());
-    if (method === 'qris' || (method === 'payment_link' && body.qrisOnly === true)) {
-      payment.searchParams.set('qris_only', '1');
-    }
-    const gatewayPaymentUrl = payment.toString();
-    const internalPayment = new URL('/payment', site);
-    internalPayment.searchParams.set('order_id', orderId);
-    const paymentUrl = method === 'payment_link' ? gatewayPaymentUrl : internalPayment.toString();
-    // Jangan set status di sini: webhook mungkin telah lebih dulu mencatat lunas.
-    stage = 'sanity_finalize';
-    await client.patch(documentId).set({
-      txnId, fee, totalAmount, paymentUrl, gatewayPaymentUrl, qrString, vaNumber, expiredAt, isSandbox,
-      creationStatus: 'created',
-    }).commit();
-    gatewayConfirmed = true;
-
-    const sheetUrl = process.env.GOOGLE_SHEET_WEBHOOK_URL?.trim();
-    if (sheetUrl) {
-      try {
-        const sheet = await fetch(sheetUrl, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            txnId, orderId, donorName: sheetText(donorName),
-            donorPhone: donorPhone ? `'${donorPhone}` : '',
-            amount, fee, totalAmount, programSlug: sheetText(slug), paymentMethod: method,
-            fundraiserPhone: fundraiserPhone ? `'${fundraiserPhone}` : '-',
-            status: 'pending', expiredAt, createdAt: createdAtWib,
-            site: SITE_NAME, siteUrl: site.origin,
-          }), cache: 'no-store', signal: AbortSignal.timeout(8000),
-        });
-        if (!sheet.ok) throw new Error(`Google Sheet HTTP ${sheet.status}`);
-      } catch {
-        // Gangguan Sheet tidak menggagalkan checkout yang sudah tersimpan.
-        console.error(`[${SITE_NAME}] Sinkron Google Sheet gagal; order ${orderId}`);
-      }
-    }
-    return NextResponse.json({
-      success: true, txnId, orderId, amount, fee, totalAmount,
-      paymentMethod: method, paymentUrl, qrString, vaNumber, expiredAt, isSandbox,
-      paymentNumber: vaNumber,
-    }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch (error: unknown) {
-    const result = diagnosis(stage, error);
-    logFailure(stage, error, orderId, result.code);
-    if (localCreated && !gatewayConfirmed) {
-      await client.patch(documentId).set({
-        ...(knownTxnId ? { txnId: knownTxnId } : {}),
-        creationStatus: gatewayRequested ? 'unknown' : 'failed',
-        checkoutErrorCode: result.code, checkoutErrorStage: stage,
-      }).commit().catch(() => undefined);
-    }
-    return NextResponse.json({
-      success: false, error: result.message, code: result.code, stage,
-      ...(orderId ? { orderId } : {}),
-      // ID untuk rekonsiliasi admin; tidak mengembalikan QR/VA saat penyimpanan gagal.
-      ...(knownTxnId ? { txnId: knownTxnId } : {}),
-    }, { status: result.status, headers: { 'Cache-Control': 'no-store' } });
+    const result=await response.json().catch(()=>null);
+    if(response.ok && result?.status===true) state='sent';
+    else if(result?.status===false) state='failed';
+  } catch { /* Ketidakpastian pengiriman tidak boleh memicu pesan duplikat. */ }
+  try {
+    await db.patch(docId).set({confirmationStatus:state,...(state==='sent'?{confirmedAt:new Date().toISOString()}: {})}).commit();
+  } catch { return fail('Status pengiriman belum dapat disimpan. Hubungi admin dengan nomor pesanan.',503,{confirmationStatus:'unknown'}); }
+  if(state==='sent') return reply({success:true,confirmationStatus:'sent'});
+  if(state==='failed') return fail('Fonnte menolak pengiriman. Silakan coba sekali lagi atau hubungi admin.',502,{confirmationStatus:'failed'});
+  return fail('Status pengiriman belum diketahui. Hubungi admin dengan nomor pesanan; jangan bayar ulang.',502,{confirmationStatus:'unknown'});
+}
+export async function POST(request: NextRequest) {
+  try {
+    if (!validOrigin(request)) return fail('Permintaan tidak valid.',403);
+    const raw=await request.text();
+    if(raw.length>6000) return fail('Data terlalu panjang.',413);
+    const body=JSON.parse(raw);
+    if(!body || typeof body!=='object' || Array.isArray(body)) return fail('Data tidak valid.');
+    if(body.action==='confirm') return await confirm(request,clean(body.orderId,64));
+    const slug=clean(body.slug,200);
+    const amount=body.amount;
+    const donorName=clean(body.donorName,150)||'Hamba Allah';
+    const donorPhone=phone(body.donorPhone);
+    const fundraiserPhone=phone(body.fundraiserPhone);
+    if (!slug || !donorPhone || !Number.isSafeInteger(amount) || amount<500 || amount>10000000) return fail('Isi program, nomor WhatsApp yang valid, serta nominal Rp500–Rp10.000.000.');
+    if(body.paymentMethod && body.paymentMethod!=='qris') return fail('Metode yang tersedia adalah QRIS DANA.');
+    const {key,db}=secrets();
+    if (!(await limit(db,key,request.headers.get('cf-connecting-ip')||'unknown','order'))) return fail('Terlalu banyak permintaan. Coba lagi dalam beberapa menit.',429);
+    const program=await db.fetch<{title?: string}|null>('*[(_type == "program" || _type == "campaign") && slug.current == $slug][0]{title}',{slug});
+    if(!program) return fail('Program tidak ditemukan.',404);
+    const title=clean(program.title,200)||slug;
+    const id='DANA-'+randomUUID();
+    const createdAt=new Date().toISOString();
+    const data:Data={orderId:id,slug,title,amount,donorName,donorPhone,fundraiserPhone,expires:Date.now()+TTL*1000};
+    // Nama dan nomor telepon tidak disimpan di dataset Sanity publik.
+    await db.create({_id:'donationTransaction.'+id,_type:'donationTransaction',orderId:id,
+      amount,totalAmount:amount,slug,paymentMethod:'qris_dana',status:'pending',gatewayStatus:'pending',
+      creationStatus:'created',confirmationStatus:'pending',createdAt,siteName:'Pondok Matan Darussalam',siteUrl:SITE});
+    const response=reply({success:true,orderId:id,paymentUrl:'/pay-qris/'+id});
+    response.cookies.set('ss_'+id,seal(data,key),{httpOnly:true,secure:true,sameSite:'strict',path:'/api/checkout',maxAge:TTL});
+    return response;
+  } catch (error) {
+    console.error('QRIS DANA checkout error', {name:error instanceof Error?error.name:'UnknownError'});
+    return fail('Sistem donasi belum dapat memproses permintaan. Silakan hubungi admin.',503);
   }
 }
