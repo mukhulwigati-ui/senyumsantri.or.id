@@ -1,9 +1,13 @@
 import React from 'react';
+import { SITE_URL, SITE_IMAGE } from '@/lib/site';
 import ZakatCalculator from '@/components/ZakatCalculator';
 
 export const metadata = {
-  title: 'Kalkulator Zakat Otomatis | LAZIS Khoiro Ummah',
-  description: 'Hitung kewajiban zakat maal, zakat penghasilan, dan zakat emas Anda secara instan dan transparan sesuai syariat.',
+  title: 'Kalkulator Zakat Penghasilan, Maal & Emas',
+  description: 'Perkirakan zakat penghasilan, maal, dan emas dengan nisab atau harga emas yang Anda masukkan.',
+  alternates: { canonical: SITE_URL + '/kalkulator' },
+  openGraph: { title: 'Kalkulator Zakat Penghasilan, Maal & Emas', description: 'Estimasi zakat menggunakan nilai nisab atau harga emas yang Anda masukkan.', url: SITE_URL + '/kalkulator', images: [SITE_IMAGE] },
+  twitter: { card: 'summary_large_image', title: 'Kalkulator Zakat Penghasilan, Maal & Emas', images: [SITE_IMAGE] },
 };
 
 export default function KalkulatorPage() {
@@ -14,7 +18,7 @@ export default function KalkulatorPage() {
           🧮 Kalkulator Zakat Digital
         </h1>
         <p className="text-gray-500 font-medium text-sm max-w-xl mx-auto">
-          Permudah hitung amanah kewajiban mensucikan harta Anda secara akurat hanya dalam hitungan detik.
+          Alat perkiraan untuk membantu memahami nisab dan kadar zakat. Sesuaikan nilai nisab dan harga emas dengan rujukan resmi yang berlaku.
         </p>
       </div>
 

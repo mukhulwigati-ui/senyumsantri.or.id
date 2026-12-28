@@ -18,7 +18,7 @@ export async function GET() {
       collectedRaw,
       targetAmount,
       description,
-      donors
+      "donors": donors[]{name,amount,date}
     }`;
 
     // 🚀 PROTEKSI 2: Hapus properti no-store, biarkan mekanisme caching Next.js & CDN Sanity bekerja
@@ -34,7 +34,7 @@ export async function GET() {
         title: program.title,
         // 🚀 FIXED: Kembalikan fallback ke format reguler agar sinkron dengan data beranda dan skema baru
         category: program.category || 'Kemanusiaan',
-        image: program.image || 'https://via.placeholder.com/385x176?text=No+Image',
+        image: program.image || '/images/banner-utama.png',
         collected: `Rp ${rawAmount.toLocaleString('id-ID')}`,
         collectedRaw: rawAmount,
         target: `Rp ${targetAmount.toLocaleString('id-ID')}`,

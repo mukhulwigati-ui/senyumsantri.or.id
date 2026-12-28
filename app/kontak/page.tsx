@@ -12,7 +12,7 @@ const SITE_NAME = 'Pondok Matan Darussalam';
 const OFFICIAL_NAME =
   'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak';
 
-const SITE_DOMAIN = 'senyum.or.id';
+const SITE_DOMAIN = 'senyumsantri.or.id';
 
 const OFFICIAL_WA = '6285555555124';
 
@@ -24,15 +24,14 @@ const OFFICIAL_ADDRESS =
   'Jl. Kyai Jebat No. 9, Bintoro, Demak, Jawa Tengah 59511';
 
 const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  'https://senyum.or.id';
+  'https://www.senyumsantri.or.id';
 
 // =========================================================
 // SEO METADATA
 // =========================================================
 
 export const metadata: Metadata = {
-  title: `Hubungi Kami | ${SITE_NAME}`,
+  title: `Hubungi Kami`,
 
   description:
     `Hubungi ${SITE_NAME} untuk informasi pendidikan santri, penerimaan santri, ` +
@@ -46,7 +45,7 @@ export const metadata: Metadata = {
     'pesantren Bintoro Demak',
     'nomor WhatsApp Pondok Matan',
     'alamat Pondok Matan Darussalam',
-    'senyum.or.id',
+    'senyumsantri.or.id',
     'donasi pesantren',
     'sedekah pesantren',
     'infak pesantren',
@@ -69,8 +68,8 @@ export const metadata: Metadata = {
     images: [
       {
         url: `${SITE_URL}/images/og-banner.jpg`,
-        width: 1200,
-        height: 630,
+        width: 1600,
+        height: 1200,
         type: 'image/jpeg',
         alt: `Kontak ${SITE_NAME}`,
       },

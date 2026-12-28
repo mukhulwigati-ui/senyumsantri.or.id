@@ -13,11 +13,10 @@ const SITE_NAME = 'Pondok Matan Darussalam';
 const OFFICIAL_NAME =
   'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak';
 
-const SITE_DOMAIN = 'senyum.or.id';
+const SITE_DOMAIN = 'senyumsantri.or.id';
 
 const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  'https://senyum.or.id';
+  'https://www.senyumsantri.or.id';
 
 const OG_IMAGE =
   `${SITE_URL}/images/og-banner.jpg`;
@@ -27,7 +26,7 @@ const OG_IMAGE =
 // ============================================================================
 
 export const metadata: Metadata = {
-  title: `Syarat & Ketentuan | ${SITE_NAME}`,
+  title: `Syarat & Ketentuan`,
 
   description:
     `Syarat dan ketentuan penggunaan layanan ${SITE_NAME} melalui ${SITE_DOMAIN}. ` +
@@ -36,14 +35,14 @@ export const metadata: Metadata = {
 
   keywords: [
     'syarat ketentuan Pondok Matan Darussalam',
-    'ketentuan senyum.or.id',
+    'ketentuan senyumsantri.or.id',
     'Pondok Matan Darussalam Demak',
     'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak',
     'ketentuan donasi online',
     'fundraiser Pondok Matan Darussalam',
     'program kebaikan pesantren',
     'donasi pesantren Demak',
-    'senyum.or.id',
+    'senyumsantri.or.id',
   ],
 
   alternates: {
@@ -68,8 +67,8 @@ export const metadata: Metadata = {
     images: [
       {
         url: OG_IMAGE,
-        width: 1200,
-        height: 630,
+        width: 1600,
+        height: 1200,
         type: 'image/jpeg',
         alt: `Syarat & Ketentuan ${SITE_NAME}`,
       },

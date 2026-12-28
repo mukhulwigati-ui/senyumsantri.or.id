@@ -276,10 +276,10 @@ export default function Hero() {
                   lg:text-[52px]
                 "
               >
-                Bersama Membina
+                Pondok Matan Darussalam{' '}
 
                 <span className="mt-1 block">
-                  Generasi{' '}
+                  Membina Generasi{' '}
                   <span
                     className="
                       bg-gradient-to-r

@@ -15,8 +15,7 @@ const OFFICIAL_NAME =
   'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak';
 
 const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  'https://senyumsantri.or.id';
+  'https://www.senyumsantri.or.id';
 
 const OFFICIAL_ADDRESS =
   'Jl. Kyai Jebat No. 9, Bintoro, Demak, Jawa Tengah 59511';

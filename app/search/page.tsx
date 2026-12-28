@@ -27,10 +27,10 @@ const OFFICIAL_NAME =
   'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak';
 
 const SITE_DOMAIN =
-  'senyum.or.id';
+  'senyumsantri.or.id';
 
 const SITE_URL =
-  'https://senyum.or.id';
+  'https://www.senyumsantri.or.id';
 
 // ============================================================================
 // TYPES

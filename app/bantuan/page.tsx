@@ -13,7 +13,7 @@ const SITE_NAME = 'Pondok Matan Darussalam';
 const OFFICIAL_NAME =
   'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak';
 
-const SITE_URL = 'https://senyum.or.id';
+const SITE_URL = 'https://www.senyumsantri.or.id';
 
 // Nomor Call Center resmi Pondok Matan Darussalam
 const WHATSAPP_NUMBER = '6285555555124';
@@ -26,7 +26,7 @@ const SUPPORT_EMAIL = 'darussalammudemak@gmail.com';
 // ============================================================================
 
 export const metadata: Metadata = {
-  title: `Pusat Bantuan | ${SITE_NAME}`,
+  title: `Pusat Bantuan`,
 
   description:
     `Pusat bantuan ${SITE_NAME} untuk informasi donasi, pembayaran, ` +
@@ -54,8 +54,8 @@ export const metadata: Metadata = {
     images: [
       {
         url: `${SITE_URL}/images/og-banner.jpg`,
-        width: 1200,
-        height: 630,
+        width: 1600,
+        height: 1200,
         type: 'image/jpeg',
         alt: `Pusat Bantuan ${SITE_NAME}`,
       },
@@ -385,7 +385,7 @@ export default function BantuanPage() {
                 rel="noopener noreferrer"
                 className="font-bold text-emerald-300 transition hover:text-white"
               >
-                senyum.or.id
+                senyumsantri.or.id
               </a>
             </p>
 

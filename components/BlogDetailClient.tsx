@@ -20,8 +20,7 @@ const OFFICIAL_NAME =
   'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak';
 
 const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  'https://senyumsantri.or.id'
+  'https://www.senyumsantri.or.id'
 ).replace(/\/+$/, '');
 
 const FALLBACK_IMAGE =
@@ -33,6 +32,7 @@ const FALLBACK_IMAGE =
 
 interface BlogDetailClientProps {
   slug: string;
+  initialArticle?: Article;
 }
 
 interface Article {
@@ -416,20 +416,19 @@ const portableTextComponents = {
 
 export default function BlogDetailClient({
   slug,
+  initialArticle,
 }: BlogDetailClientProps) {
   const [
     data,
     setData,
   ] =
-    useState<BlogData | null>(
-      null
-    );
+    useState<BlogData | null>(initialArticle ? {article: initialArticle} : null);
 
   const [
     loading,
     setLoading,
   ] =
-    useState(true);
+    useState(!initialArticle);
 
   const [
     error,
@@ -453,7 +452,7 @@ export default function BlogDetailClient({
 
     async function fetchArticle() {
       try {
-        setLoading(true);
+        if (!initialArticle) setLoading(true);
 
         setError('');
 
@@ -498,11 +497,7 @@ export default function BlogDetailClient({
           return;
         }
 
-        setData(null);
-
-        setError(
-          'Artikel tidak ditemukan.'
-        );
+        if (!initialArticle) { setData(null); setError('Artikel tidak ditemukan.'); }
       } catch (err) {
         if (
           err instanceof Error &&
@@ -517,9 +512,7 @@ export default function BlogDetailClient({
           err
         );
 
-        setError(
-          'Terjadi gangguan saat memuat artikel.'
-        );
+        if (!initialArticle) setError('Terjadi gangguan saat memuat artikel.');
       } finally {
         if (
           !controller.signal
@@ -633,7 +626,6 @@ export default function BlogDetailClient({
   // ==========================================================================
 
   if (
-    error ||
     !data ||
     !data.article
   ) {

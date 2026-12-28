@@ -1,49 +1,15 @@
-// app/api/campaign/[slug]/route.ts
 import { NextResponse } from 'next/server';
-import { createClient } from '@sanity/client';
+import { getCampaign } from '@/lib/public-content';
 
 export const dynamic = 'force-dynamic';
 
-const client = createClient({
-  projectId: 'lsnco71s',
-  dataset: 'production',
-  useCdn: false, // Wajib false agar data langsung ditarik real-time
-  apiVersion: '2024-01-01',
-  token: 'skpBKfAgOlsao6h2yQVemNTmfhXmjv5eRPrlp273GmHqOaaif4WnoH4PRfiOT6AZf7MVz7UxkVnUKo6DvxSL3XhohEvym6I9YgQhCnLhWAQMHiUlt2lEh1LbDSTLqNbKc9mG3AqXB9K4AcMbjTO6Iy4cRqcPa6LOr2h9QmHQqicCZGO1xvKh',
-});
-
-export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
+export async function GET(_request: Request, { params }: { params: Promise<{ slug: string }> }) {
   try {
     const { slug } = await params;
-
-    // 🚀 FIXED: Menarik semua kemungkinan nama field gambar di Sanity Studio kamu
-    const query = `*[(_type == "program" || _type == "campaign") && slug.current == $slug][0] {
-      title,
-      description,
-      "mainImageUrl": mainImage.asset->url,
-      "imageUrl": image.asset->url,
-      "thumbnailUrl": thumbnail.asset->url,
-      "bannerUrl": banner.asset->url
-    }`;
-
-    const data = await client.fetch(query, { slug });
-
-    if (!data) {
-      return NextResponse.json({ success: false, message: 'Campaign tidak ditemukan' }, { status: 404 });
-    }
-
-    // 🚀 MASTER LOGIC: Pilih gambar mana pun yang tersedia dari database Sanity kamu
-    const finalImageUrl = data.mainImageUrl || data.imageUrl || data.thumbnailUrl || data.bannerUrl || null;
-
-    return NextResponse.json({ 
-      success: true, 
-      data: {
-        title: data.title,
-        description: data.description,
-        imageUrl: finalImageUrl // Mengembalikan string URL gambar murni yang valid
-      }
-    });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    const data = await getCampaign(slug);
+    if (!data) return NextResponse.json({ success: false, message: 'Campaign tidak ditemukan' }, { status: 404 });
+    return NextResponse.json({ success: true, data: { title: data.title, description: data.description, imageUrl: data.imageUrl || null } }, { headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=30' } });
+  } catch {
+    return NextResponse.json({ success: false, error: 'Program belum dapat dimuat.' }, { status: 503 });
   }
 }
