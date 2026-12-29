@@ -1,6 +1,7 @@
 // app/page.tsx
 
 import type { Metadata } from 'next';
+import { jsonLd } from '@/lib/site';
 
 import Hero from '@/components/Hero';
 import HomeCarousel from '@/components/HomeCarousel';
@@ -22,8 +23,7 @@ const OFFICIAL_NAME =
   'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak';
 
 const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  'https://senyumsantri.or.id'
+  'https://www.senyumsantri.or.id'
 ).replace(/\/+$/, '');
 
 // ============================================================================
@@ -46,7 +46,7 @@ const PAGE_DESCRIPTION =
 //
 // URL:
 //
-// https://senyumsantri.or.id/images/og-banner.jpg
+// https://www.senyumsantri.or.id/images/og-banner.jpg
 //
 // ============================================================================
 
@@ -62,8 +62,7 @@ export const metadata: Metadata = {
   // BASIC
   // ==========================================================================
 
-  title:
-    PAGE_TITLE,
+  title: { absolute: PAGE_TITLE },
 
   description:
     PAGE_DESCRIPTION,
@@ -129,7 +128,7 @@ export const metadata: Metadata = {
 
   alternates: {
     canonical:
-      SITE_URL,
+      SITE_URL + "/",
   },
 
   // ==========================================================================
@@ -144,7 +143,7 @@ export const metadata: Metadata = {
       'Pondok Matan Darussalam Muhammadiyah Bintoro Demak. Mendidik kader yang alim muttaqin, berakhlak mulia, unggul, terampil, dan berkemajuan melalui pendidikan Al-Qur\'an, Bahasa Arab, ilmu syar\'i, kitab matan, dan pembinaan santri.',
 
     url:
-      SITE_URL,
+      SITE_URL + "/",
 
     siteName:
       SITE_NAME,
@@ -161,10 +160,10 @@ export const metadata: Metadata = {
           OG_IMAGE,
 
         width:
-          1200,
+          1600,
 
         height:
-          630,
+          1200,
 
         type:
           'image/jpeg',
@@ -256,6 +255,12 @@ export default function HomePage() {
           1. HERO
           ===================================================================== */}
 
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd({
+        '@context':'https://schema.org','@graph':[
+          {'@type':'WebSite','@id':SITE_URL+'/#website',url:SITE_URL,name:SITE_NAME,alternateName:'Senyum Santri',inLanguage:'id-ID'},
+          {'@type':'EducationalOrganization','@id':SITE_URL+'/#organization',url:SITE_URL,name:OFFICIAL_NAME,alternateName:SITE_NAME}
+        ]
+      }) }} />
       <Hero />
 
       {/* =====================================================================

@@ -37,8 +37,7 @@ const SITE_DOMAIN =
   "senyumsantri.or.id";
 
 const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  "https://senyumsantri.or.id"
+  "https://www.senyumsantri.or.id"
 ).replace(/\/+$/, "");
 
 const OFFICIAL_NAME =
@@ -198,9 +197,7 @@ export const metadata: Metadata = {
   // CANONICAL
   // --------------------------------------------------------------------------
 
-  alternates: {
-    canonical: SITE_URL,
-  },
+
 
   // ==========================================================================
   // OPEN GRAPH
@@ -214,7 +211,7 @@ export const metadata: Metadata = {
   //
   // sehingga dapat diakses dari:
   //
-  // https://senyumsantri.or.id/images/og-banner.jpg
+  // https://www.senyumsantri.or.id/images/og-banner.jpg
   //
   // ==========================================================================
 
@@ -235,8 +232,8 @@ export const metadata: Metadata = {
     images: [
       {
         url: OG_IMAGE,
-        width: 1200,
-        height: 630,
+        width: 1600,
+        height: 1200,
         type: "image/jpeg",
         alt: "Pondok Matan Darussalam Muhammadiyah Bintoro Demak",
       },
@@ -461,7 +458,6 @@ export default async function RootLayout({
             status == "success"
           ]
           | order(_createdAt desc)[0...10] {
-            "id": _id,
             "name": donorName,
             "amount": amount,
 
@@ -501,7 +497,6 @@ export default async function RootLayout({
 
           return {
             id:
-              item.id ||
               `donation-${index}`,
 
             name: donorName,

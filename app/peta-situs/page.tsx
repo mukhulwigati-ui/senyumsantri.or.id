@@ -13,11 +13,10 @@ import { createClient } from 'next-sanity';
 
 const SITE_NAME = 'Pondok Matan Darussalam';
 
-const SITE_DOMAIN = 'senyum.or.id';
+const SITE_DOMAIN = 'senyumsantri.or.id';
 
 const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  'https://senyum.or.id';
+  'https://www.senyumsantri.or.id';
 
 const PONDOK_NAME =
   'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak';
@@ -44,7 +43,7 @@ const sanityClient = createClient({
 // =========================================================
 
 export const metadata: Metadata = {
-  title: `Peta Situs | ${SITE_NAME}`,
+  title: `Peta Situs`,
 
   description:
     `Peta situs resmi ${SITE_NAME} untuk memudahkan akses ke halaman utama, program pesantren, program donasi, profil ${PONDOK_NAME}, kontak, berita, kegiatan santri, dan berbagai program kebaikan.`,
@@ -52,7 +51,7 @@ export const metadata: Metadata = {
   keywords: [
     'peta situs Pondok Matan Darussalam',
     'sitemap Pondok Matan Darussalam',
-    'senyum.or.id',
+    'senyumsantri.or.id',
     'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak',
     'Pondok Matan Demak',
     'pesantren Muhammadiyah Demak',
@@ -94,8 +93,8 @@ export const metadata: Metadata = {
     images: [
       {
         url: `${SITE_URL}/images/og-banner.jpg`,
-        width: 1200,
-        height: 630,
+        width: 1600,
+        height: 1200,
         type: 'image/jpeg',
         alt: `Peta Situs ${SITE_NAME}`,
       },

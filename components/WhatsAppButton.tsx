@@ -6,7 +6,7 @@ import React from 'react';
 export default function WhatsAppButton() {
   // 🚀 NOMOR TETAP: Mempertahankan nomor WhatsApp asli sesuai permintaan Anda
   const whatsappNumber = '6281225147373'; 
-  const defaultMessage = encodeURIComponent('Assalamualaikum Admin LAZIS Khoiro Ummah (lazisku.com), saya ingin bertanya mengenai program donasi...');
+  const defaultMessage = encodeURIComponent('Assalamualaikum Admin Pondok Matan Darussalam (senyumsantri.or.id), saya ingin bertanya mengenai program donasi...');
   const whatsappUrl = `https://api.whatsapp.com/send?phone=${whatsappNumber}&text=${defaultMessage}`;
 
   return (

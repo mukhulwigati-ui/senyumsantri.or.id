@@ -7,7 +7,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from 'next-sanity';
 
 const sanityClient = createClient({
-  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || '', // 🚀 AMAN: Fallback string kosong jika env belum terbaca saat build
+  projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID || 'lsnco71s', // 🚀 AMAN: Fallback string kosong jika env belum terbaca saat build
   dataset: process.env.NEXT_PUBLIC_SANITY_DATASET || 'production',
   apiVersion: '2026-06-20',
   useCdn: false,
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const q = searchParams.get('q') || '';
+    const q = (searchParams.get('q') || '').trim().slice(0, 100);
 
     if (!q.trim()) {
       return NextResponse.json({ success: true, data: [] });
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     // ===================================================================
     // Karena 'program' menggunakan type string biasa, sedangkan 'news' kemungkinan mereferensikan dokumen kategori,
     // kita gunakan fungsi select() atau pengondisian agar tipe datanya tidak bentrok/null.
-    const query = `*[(_type == "news" || _type == "program") && title match $keyword] {
+    const query = `*[(_type == "news" || _type == "program") && defined(slug.current) && !(_id in path("drafts.**")) && title match $keyword] {
       "id": _id,
       "type": _type,
       "slug": slug.current,

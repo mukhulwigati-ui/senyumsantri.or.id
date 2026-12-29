@@ -7,6 +7,7 @@ import React, {
 import type { Metadata } from 'next';
 
 import Campaign from '@/components/Campaign';
+import { getProgramCards } from '@/lib/public-content';
 
 // ============================================================================
 // IDENTITAS WEBSITE
@@ -19,8 +20,7 @@ const OFFICIAL_NAME =
   'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak';
 
 const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  'https://senyumsantri.or.id'
+  'https://www.senyumsantri.or.id'
 ).replace(/\/+$/, '');
 
 const OG_IMAGE =
@@ -32,7 +32,7 @@ const OG_IMAGE =
 
 export const metadata: Metadata = {
   title:
-    `Program Kebaikan | ${SITE_NAME}`,
+    `Program Kebaikan`,
 
   description:
     `Jelajahi berbagai program kebaikan ${SITE_NAME}. ` +
@@ -88,10 +88,10 @@ export const metadata: Metadata = {
           OG_IMAGE,
 
         width:
-          1200,
+          1600,
 
         height:
-          630,
+          1200,
 
         type:
           'image/jpeg',
@@ -185,125 +185,9 @@ type CampaignInitialData =
 // API RESPONSE
 // ============================================================================
 
-type ProgramsApiResponse = {
-  success?: boolean;
-
-  data?: unknown;
-
-  message?: string;
-
-  error?: string;
-};
-
-// ============================================================================
-// HELPER
-// ============================================================================
-
-function getBaseUrl(): string {
-  return (
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    'https://senyumsantri.or.id'
-  ).replace(/\/+$/, '');
-}
-
-// ============================================================================
-// GET PROGRAM DATA
-// ============================================================================
-
 async function getProgramsData(): Promise<CampaignInitialData> {
-  try {
-    const baseUrl =
-      getBaseUrl();
-
-    // Timestamp dipertahankan agar URL request selalu baru.
-    const requestUrl =
-      `${baseUrl}/api/programs?v=${Date.now()}`;
-
-    const response =
-      await fetch(
-        requestUrl,
-        {
-          method:
-            'GET',
-
-          cache:
-            'no-store',
-
-          headers: {
-            Accept:
-              'application/json',
-
-            'Cache-Control':
-              'no-cache, no-store, must-revalidate',
-
-            Pragma:
-              'no-cache',
-          },
-        }
-      );
-
-    // ========================================================================
-    // HTTP ERROR
-    // ========================================================================
-
-    if (!response.ok) {
-      console.error(
-        `[${SITE_NAME}] Gagal mengambil data program. HTTP ${response.status}`
-      );
-
-      return [];
-    }
-
-    // ========================================================================
-    // PARSE JSON
-    // ========================================================================
-
-    const json =
-      (await response
-        .json()
-        .catch(() => null)) as ProgramsApiResponse | null;
-
-    if (!json) {
-      console.error(
-        `[${SITE_NAME}] Response /api/programs tidak valid.`
-      );
-
-      return [];
-    }
-
-    // ========================================================================
-    // VALIDASI RESPONSE
-    // ========================================================================
-
-    if (
-      json.success !== true ||
-      !Array.isArray(json.data)
-    ) {
-      console.warn(
-        `[${SITE_NAME}] API /api/programs tidak mengembalikan daftar program.`,
-        json
-      );
-
-      return [];
-    }
-
-    // ========================================================================
-    // RETURN
-    // ========================================================================
-    //
-    // Karena bentuk initialData diambil langsung dari Campaign.tsx,
-    // data ini otomatis kompatibel dengan props <Campaign />.
-    // ========================================================================
-
-    return json.data as CampaignInitialData;
-  } catch (error: unknown) {
-    console.error(
-      `[${SITE_NAME}] Server Fetch Error di halaman Program:`,
-      error
-    );
-
-    return [];
-  }
+  try { return await getProgramCards(); }
+  catch { return []; }
 }
 
 // ============================================================================

@@ -16,11 +16,10 @@ export default function ZakatCalculator() {
   
   const [beratEmas, setBeratEmas] = useState('');
 
-  // Konfigurasi Standar Asumsi Harga Emas 2026 (Rp / gram)
-  const HARGA_EMAS = 1400000; 
+  const [hargaEmas, setHargaEmas] = useState('');
+  const [nisabPenghasilan, setNisabPenghasilan] = useState('');
+  const [haul, setHaul] = useState(false);
   const NISHAB_EMAS_GRAM = 85;
-  const NISHAB_TAHUNAN = NISHAB_EMAS_GRAM * HARGA_EMAS; // Rp 119.000.000
-  const NISHAB_BULANAN = Math.round(NISHAB_TAHUNAN / 12); // Rp 9.916.667
 
   // Format ribuan ke Rupiah saat mengetik
   const formatRupiah = (value: string) => {
@@ -30,36 +29,31 @@ export default function ZakatCalculator() {
 
   const getCleanNumber = (value: string) => Number(value.replace(/\./g, '')) || 0;
 
-  // Logika Kalkulasi Utama
+  const HARGA_EMAS = getCleanNumber(hargaEmas);
+  const NISHAB_TAHUNAN = NISHAB_EMAS_GRAM * HARGA_EMAS;
+  const NISHAB_BULANAN = getCleanNumber(nisabPenghasilan);
+  const ready = activeTab === 'penghasilan' ? NISHAB_BULANAN > 0 : HARGA_EMAS > 0 && haul;
+  // Estimasi 2,5 persen; bukan fatwa atau penetapan kewajiban.
   let totalWajibZakat = 0;
   let isWajib = false;
   let deskripsiNishab = '';
 
   if (activeTab === 'penghasilan') {
     const totalInput = getCleanNumber(penghasilan) + getCleanNumber(bonus);
-    isWajib = totalInput >= NISHAB_BULANAN;
+    isWajib = ready && totalInput >= NISHAB_BULANAN;
     totalWajibZakat = isWajib ? Math.round(totalInput * 0.025) : 0;
-    deskripsiNishab = `Nishab zakat penghasilan bulanan saat ini adalah Rp ${NISHAB_BULANAN.toLocaleString('id-ID')} (Setara 1/12 dari 85g Emas).`;
+    deskripsiNishab = `Nisab penghasilan bulanan yang Anda masukkan: Rp ${NISHAB_BULANAN.toLocaleString('id-ID')}.`;
   } else if (activeTab === 'maal') {
     const totalHarta = getCleanNumber(tabungan) + getCleanNumber(investasi);
-    isWajib = totalHarta >= NISHAB_TAHUNAN;
+    isWajib = ready && totalHarta >= NISHAB_TAHUNAN;
     totalWajibZakat = isWajib ? Math.round(totalHarta * 0.025) : 0;
-    deskripsiNishab = `Nishab zakat maal tahunan adalah Rp ${NISHAB_TAHUNAN.toLocaleString('id-ID')} (Setara 85g Emas).`;
+    deskripsiNishab = `Estimasi nisab maal berdasarkan harga emas yang Anda masukkan: Rp ${NISHAB_TAHUNAN.toLocaleString('id-ID')} (Setara 85g Emas).`;
   } else if (activeTab === 'emas') {
     const berat = Number(beratEmas) || 0;
-    isWajib = berat >= NISHAB_EMAS_GRAM;
+    isWajib = ready && berat >= NISHAB_EMAS_GRAM;
     totalWajibZakat = isWajib ? Math.round((berat * HARGA_EMAS) * 0.025) : 0;
     deskripsiNishab = `Nishab zakat emas simpanan minimal adalah ${NISHAB_EMAS_GRAM} gram.`;
   }
-
-  // Aksi Checkout Otomatis mengarahkan ke halaman pembayaran program Zakat
-  const handleRedirectZakat = () => {
-    if (totalWajibZakat <= 0) return;
-    
-    // Kita arahkan donatur langsung ke halaman detail campaign zakat 
-    // dengan membawa parameter nominal otomatis (query string)
-    window.location.href = `/campaign/zakat-maal-dan-penghasilan?amount=${totalWajibZakat}`;
-  };
 
   return (
     <div className="w-full max-w-3xl mx-auto bg-white border border-gray-200 rounded-none shadow-sm overflow-hidden">
@@ -97,6 +91,26 @@ export default function ZakatCalculator() {
         <div className="space-y-4 text-left">
           <p className="text-[11px] text-gray-400 font-medium leading-relaxed mb-2">
             ℹ️ {deskripsiNishab}
+          </p>
+
+          {activeTab === 'penghasilan' ? (
+            <label className="block text-sm text-gray-600">
+              Nisab penghasilan bulanan (Rp)
+              <input className="mt-1 w-full border p-2" inputMode="numeric" value={nisabPenghasilan} onChange={e=>setNisabPenghasilan(formatRupiah(e.target.value))} placeholder="Isi sesuai tahun yang berlaku" />
+            </label>
+          ) : (
+            <>
+              <label className="block text-sm text-gray-600">
+                Harga emas per gram (Rp)
+                <input className="mt-1 w-full border p-2" inputMode="numeric" value={hargaEmas} onChange={e=>setHargaEmas(formatRupiah(e.target.value))} placeholder="Masukkan harga emas yang berlaku" />
+              </label>
+              <label className="flex items-center gap-2 text-xs text-gray-700">
+                <input type="checkbox" checked={haul} onChange={e=>setHaul(e.target.checked)} /> Harta ini telah dimiliki selama satu tahun (haul)
+              </label>
+            </>
+          )}
+          <p className="text-xs text-gray-600">
+            Rujukan: <a className="underline" href="https://www.baznas.go.id/zakatpenghasilan">BAZNAS — zakat penghasilan</a> dan <a className="underline" href="https://www.baznas.go.id/zakatemas">zakat emas</a>. Pastikan ketentuan yang sesuai dengan keadaan Anda kepada amil atau ulama.
           </p>
 
           {activeTab === 'penghasilan' && (
@@ -182,31 +196,26 @@ export default function ZakatCalculator() {
         <div className="bg-gray-50 border border-gray-100 p-6 text-center space-y-4 flex flex-col justify-between h-full rounded-none">
           <div className="space-y-2 text-left md:text-center">
             <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest block">
-              Besaran Wajib Zakat Anda
+              Estimasi Zakat Anda
             </span>
             <div className="text-3xl font-black text-emerald-600 tracking-tight py-2">
-              Rp {totalWajibZakat.toLocaleString('id-ID')}
+              {ready ? `Rp ${totalWajibZakat.toLocaleString('id-ID')}` : '—'}
             </div>
             <div className="text-[11px] leading-relaxed font-medium text-gray-500">
-              {totalWajibZakat > 0 ? (
+              {!ready ? <span>Lengkapi nisab atau harga emas dan informasi haul terlebih dahulu.</span> : totalWajibZakat > 0 ? (
                 <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 uppercase tracking-wide">
-                  🎉 Anda Wajib Zakat (Mencapai Nishab)
+                  Perkiraan mencapai nisab
                 </span>
               ) : (
                 <span className="text-gray-400 italic">
-                  Harta belum mencapai batas minimum nishab wajib zakat 2.5%.
+                  Berdasarkan nilai yang dimasukkan, perkiraan belum mencapai nisab.
                 </span>
               )}
             </div>
           </div>
 
-          <button
-            onClick={handleRedirectZakat}
-            disabled={totalWajibZakat <= 0}
-            className="w-full bg-emerald-600 text-white font-bold py-3.5 rounded-none transition text-xs uppercase tracking-widest hover:bg-emerald-700 disabled:bg-gray-300 disabled:cursor-not-allowed shadow-md shadow-emerald-100/60"
-          >
-            Tunaikan Zakat Sekarang 🚀
-          </button>
+          <a href="/kontak" className="w-full bg-emerald-600 text-white font-bold py-3.5 text-xs uppercase tracking-widest hover:bg-emerald-700">Hubungi Pengelola</a>
+          <p className="text-xs text-gray-500">Tidak ada transaksi otomatis dari perhitungan ini.</p>
         </div>
 
       </div>

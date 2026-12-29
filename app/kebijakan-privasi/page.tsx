@@ -11,15 +11,15 @@ import Link from 'next/link';
 const SITE_NAME = 'Pondok Matan Darussalam';
 const OFFICIAL_NAME =
   'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak';
-const SITE_DOMAIN = 'senyum.or.id';
-const SITE_URL = 'https://senyum.or.id';
+const SITE_DOMAIN = 'senyumsantri.or.id';
+const SITE_URL = 'https://www.senyumsantri.or.id';
 
 // ============================================================================
 // METADATA
 // ============================================================================
 
 export const metadata: Metadata = {
-  title: `Kebijakan Privasi | ${SITE_NAME}`,
+  title: `Kebijakan Privasi`,
 
   description:
     `Kebijakan Privasi ${SITE_NAME}. Pelajari bagaimana kami ` +
@@ -29,12 +29,12 @@ export const metadata: Metadata = {
   keywords: [
     'kebijakan privasi Pondok Matan Darussalam',
     'privasi Pondok Matan Darussalam',
-    'kebijakan privasi senyum.or.id',
+    'kebijakan privasi senyumsantri.or.id',
     'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak',
     'keamanan data donatur',
     'perlindungan data donatur',
     'perlindungan data pengguna',
-    'senyum.or.id',
+    'senyumsantri.or.id',
     'donasi Pondok Matan Darussalam',
   ],
 
@@ -56,6 +56,7 @@ export const metadata: Metadata = {
     locale: 'id_ID',
 
     type: 'website',
+    images: [{ url: SITE_URL + "/images/og-banner.jpg", width: 1600, height: 1200 }],
   },
 };
 

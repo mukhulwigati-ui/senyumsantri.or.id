@@ -13,11 +13,10 @@ const SITE_NAME = 'Pondok Matan Darussalam';
 const PONDOK_NAME =
   'Pondok Pesantren Darussalam Muhammadiyah Bintoro Demak';
 
-const SITE_DOMAIN = 'senyum.or.id';
+const SITE_DOMAIN = 'senyumsantri.or.id';
 
 const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-  'https://senyum.or.id';
+  'https://www.senyumsantri.or.id';
 
 const OFFICIAL_WA = '6285555555124';
 
@@ -36,7 +35,7 @@ const OG_IMAGE =
 // =========================================================
 
 export const metadata: Metadata = {
-  title: `Tentang Kami | ${SITE_NAME}`,
+  title: `Tentang Kami`,
 
   description:
     `Mengenal lebih dekat ${SITE_NAME}, ${PONDOK_NAME}. ` +
@@ -54,7 +53,7 @@ export const metadata: Metadata = {
     'kitab matan pesantren',
     'Bahasa Arab pesantren',
     'pendidikan santri',
-    'senyum.or.id',
+    'senyumsantri.or.id',
   ],
 
   alternates: {
@@ -76,8 +75,8 @@ export const metadata: Metadata = {
     images: [
       {
         url: OG_IMAGE,
-        width: 1200,
-        height: 630,
+        width: 1600,
+        height: 1200,
         type: 'image/jpeg',
         alt: `Tentang ${SITE_NAME}`,
       },
