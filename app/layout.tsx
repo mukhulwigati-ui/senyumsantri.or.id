@@ -1,6 +1,7 @@
 // app/layout.tsx
 
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { createClient } from "@sanity/client";
 
@@ -438,11 +439,7 @@ function formatAmount(
 // ROOT LAYOUT
 // ============================================================================
 
-export default async function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+async function LatestDonationNotification() {
   let dynamicDonations: Donation[] = [];
 
   // ==========================================================================
@@ -524,10 +521,14 @@ export default async function RootLayout({
     );
   }
 
-  // ==========================================================================
-  // RENDER
-  // ==========================================================================
+  return <LiveDonationNotification donations={dynamicDonations} />;
+}
 
+// This notification starts displaying only after 8 seconds. Stream the
+// visible page first while its unchanged, revalidated query completes.
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
       lang="id"
@@ -541,9 +542,9 @@ export default async function RootLayout({
             LIVE DONATION NOTIFICATION
             ================================================================ */}
 
-        <LiveDonationNotification
-          donations={dynamicDonations}
-        />
+        <Suspense fallback={null}>
+          <LatestDonationNotification />
+        </Suspense>
 
         {/* ================================================================
             MAIN LAYOUT

@@ -1,5 +1,3 @@
-'use client';
-
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -29,7 +27,7 @@ export default function Hero() {
           src="/images/hero-bg.png"
           alt="Pondok Matan Darussalam"
           fill
-          priority
+          preload
           sizes="100vw"
           className="
             object-cover

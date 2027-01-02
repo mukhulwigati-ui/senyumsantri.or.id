@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 
 import Link from 'next/link';
+import { publicImageProps, restoreOriginalImage } from '@/lib/editorial-image';
 
 import {
   Eye,
@@ -1109,9 +1110,10 @@ export default function Campaign({
                     >
 
                       <img
-                        src={image}
+                        {...publicImageProps(image, "(min-width: 1024px) 320px, (min-width: 640px) 50vw, calc(100vw - 32px)")}
                         alt={title}
                         loading="lazy"
+                        decoding="async"
                         className="
                           h-full
                           w-full
@@ -1128,6 +1130,7 @@ export default function Campaign({
                         ) => {
                           const element =
                             event.currentTarget;
+                          if (restoreOriginalImage(element, image)) return;
 
                           if (
                             element.src.endsWith(

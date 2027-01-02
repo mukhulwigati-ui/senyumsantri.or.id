@@ -6,6 +6,7 @@ import React, {
 } from 'react';
 
 import Link from 'next/link';
+import Image from 'next/image';
 
 import {
   usePathname,
@@ -177,14 +178,14 @@ export default function Header() {
             hover:opacity-80
           "
         >
-          <img
+          <Image
             src="/images/logo-senyum.png"
             alt={`Logo ${SITE_NAME}`}
-            width={1200}
-            height={220}
+            width={2172}
+            height={410}
             loading="eager"
-            decoding="sync"
-            fetchPriority="high"
+            decoding="async"
+            sizes="(min-width: 768px) 202px, (min-width: 640px) 181px, 159px"
             className="
               block
 

@@ -6,6 +6,7 @@ import React, {
 } from 'react';
 
 import Link from 'next/link';
+import { publicImageProps, restoreOriginalImage } from '@/lib/editorial-image';
 
 // ============================================================================
 // IDENTITAS WEBSITE
@@ -404,10 +405,7 @@ export default function News() {
       >
 
         {displayNews.map(
-          (
-            news,
-            index
-          ) => {
+          (news) => {
             const key =
               news.id ||
               news._id ||
@@ -454,13 +452,11 @@ export default function News() {
                 >
 
                   <img
-                    src={image}
+                    {...publicImageProps(image, "(min-width: 1024px) 240px, (min-width: 640px) 50vw, calc(100vw - 32px)")}
                     alt={news.title}
-                    loading={
-                      index < 2
-                        ? 'eager'
-                        : 'lazy'
-                    }
+                    loading="lazy"
+                    decoding="async"
+                    onError={(event) => restoreOriginalImage(event.currentTarget, image)}
                     className="
                       h-full
                       w-full

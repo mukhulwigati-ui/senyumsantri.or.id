@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 
 import Link from 'next/link';
+import { publicImageProps, restoreOriginalImage } from '@/lib/editorial-image';
 
 import {
   ChevronLeft,
@@ -598,19 +599,16 @@ export default function HomeCarousel() {
                     {/* IMAGE */}
 
                     <img
-                      src={
-                        slide.image
-                      }
+                      {...publicImageProps(slide.image, "(min-width: 1024px) 1024px, calc(100vw - 32px)", [480, 640, 960, 1280, 1600])}
                       alt={
                         slide.alt ||
                         slide.title ||
                         `Dokumentasi ${SITE_NAME}`
                       }
-                      loading={
-                        index === 0
-                          ? 'eager'
-                          : 'lazy'
-                      }
+                      loading="lazy"
+                      decoding="async"
+                      fetchPriority={active ? "auto" : "low"}
+                      onError={(event) => restoreOriginalImage(event.currentTarget, slide.image)}
                       className="
                         h-full
                         w-full
