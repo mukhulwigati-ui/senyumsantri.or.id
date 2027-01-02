@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 
 // ============================================================================
 // IDENTITAS WEBSITE
@@ -164,12 +165,13 @@ export default function Footer() {
                 hover:opacity-80
               "
             >
-              <img
+              <Image
                 src="/images/logo-senyum.png"
                 alt={`Logo ${SITE_NAME}`}
-                width={1200}
-                height={220}
-                loading="eager"
+                width={2172}
+                height={410}
+                loading="lazy"
+                sizes="(min-width: 1024px) 220px, (min-width: 640px) 200px, 180px"
                 decoding="async"
                 className="
                   block
